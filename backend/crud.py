@@ -192,3 +192,45 @@ def get_owners_with_specific_lastname(db: Session):
         for r in result
     ]
 
+
+# ==================== ЗАПРОСЫ ====================
+
+def get_types_by_name_pattern(db: Session, pattern: str = "%изделие%"):
+    """Найти типы экспонатов, содержащие заданный паттерн"""
+    results = db.query(models.Type).filter(models.Type.name.like(pattern)).all()
+    return [dict(id=r.id, name=r.name) for r in results]
+
+def get_items_count_by_type(db: Session):
+    """Количество экспонатов по каждому типу"""
+    results = (db.query(
+        models.Type.name.label('type_name'),
+        func.count(models.Wing.id).label('items_count')
+    )
+    .join(models.Wing, models.Wing.type_id == models.Type.id)
+    .group_by(models.Type.name)
+    .all())
+    
+    # Возвращаем как список словарей
+    return [dict(type_name=r[0], items_count=r[1]) for r in results]
+
+def get_revenue_by_type(db: Session):
+    """Выручка и прибыльность по типам экспонатов"""
+    results = (db.query(
+        models.Type.name.label('exhibit_type'),
+        func.sum(models.Move.price * models.Wing.profit * models.Place.scale).label('total_revenue'),
+        func.avg(models.Wing.profit).label('avg_profitability')
+    )
+    .join(models.Wing, models.Wing.type_id == models.Type.id)
+    .join(models.Move, models.Move.wing_id == models.Wing.id)
+    .join(models.Place, models.Move.place_id == models.Place.id)
+    .group_by(models.Type.name)
+    .all())
+    
+    return [
+        dict(
+            exhibit_type=r[0],
+            total_revenue=float(r[1]) if r[1] is not None else None,
+            avg_profitability=float(r[2]) if r[2] is not None else None
+        ) 
+        for r in results
+    ]
